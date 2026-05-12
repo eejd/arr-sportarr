@@ -80,7 +80,6 @@ public class ConfigService : IConfigService
         {
             _logger.LogInformation("[CONFIG] Saving config.xml to: {Path}", _configPath);
 
-            // Write to temporary file first (atomic write pattern)
             var tempPath = _configPath + ".tmp";
 
             var settings = new XmlWriterSettings
@@ -95,15 +94,15 @@ public class ConfigService : IConfigService
                 _serializer.Serialize(writer, config);
             }
 
-            // Replace old config with new one atomically
+            // Write temp to config, preserving bind-mount inode (rename fails on mountpoints)
             if (File.Exists(_configPath))
             {
                 var backupPath = _configPath + ".backup";
-                File.Copy(_configPath, backupPath, true);
-                File.Delete(_configPath);
+                File.Copy(_configPath, backupPath, overwrite: true);
             }
 
-            File.Move(tempPath, _configPath);
+            File.Copy(tempPath, _configPath, overwrite: true);
+            File.Delete(tempPath);
 
             // Update cache
             _cachedConfig = config;
@@ -128,7 +127,6 @@ public class ConfigService : IConfigService
     {
         _logger.LogInformation("[CONFIG] Saving config.xml to: {Path}", _configPath);
 
-        // Write to temporary file first (atomic write pattern)
         var tempPath = _configPath + ".tmp";
 
         var settings = new XmlWriterSettings
@@ -143,15 +141,14 @@ public class ConfigService : IConfigService
             _serializer.Serialize(writer, config);
         }
 
-        // Replace old config with new one atomically
         if (File.Exists(_configPath))
         {
             var backupPath = _configPath + ".backup";
-            File.Copy(_configPath, backupPath, true);
-            File.Delete(_configPath);
+            File.Copy(_configPath, backupPath, overwrite: true);
         }
 
-        File.Move(tempPath, _configPath);
+        File.Copy(tempPath, _configPath, overwrite: true);
+        File.Delete(tempPath);
 
         // Update cache
         _cachedConfig = config;
