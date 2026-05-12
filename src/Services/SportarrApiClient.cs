@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Caching.Memory;
 using Sportarr.Api.Models;
 
 namespace Sportarr.Api.Services;
@@ -15,7 +16,10 @@ public class SportarrApiClient
     private readonly HttpClient _httpClient;
     private readonly ILogger<SportarrApiClient> _logger;
     private readonly ConfigService _configService;
+    private readonly IMemoryCache _cache;
     private readonly string _defaultApiBaseUrl;
+
+    private const string AllLeaguesCacheKey = "sportarr_all_leagues";
 
     // JSON deserialization options for Sportarr API responses (case-insensitive)
     private static readonly JsonSerializerOptions _jsonOptions = new()
@@ -23,11 +27,12 @@ public class SportarrApiClient
         PropertyNameCaseInsensitive = true
     };
 
-    public SportarrApiClient(HttpClient httpClient, ILogger<SportarrApiClient> logger, IConfiguration configuration, ConfigService configService)
+    public SportarrApiClient(HttpClient httpClient, ILogger<SportarrApiClient> logger, IConfiguration configuration, ConfigService configService, IMemoryCache cache)
     {
         _httpClient = httpClient;
         _logger = logger;
         _configService = configService;
+        _cache = cache;
         _defaultApiBaseUrl = configuration["SportarrApi:BaseUrl"] ?? "https://sportarr.net/api/v2/json";
     }
 
@@ -584,6 +589,12 @@ public class SportarrApiClient
     /// </summary>
     public async Task<List<League>?> GetAllLeaguesAsync()
     {
+        if (_cache.TryGetValue(AllLeaguesCacheKey, out List<League>? cached) && cached != null)
+        {
+            _logger.LogInformation("[SportarrAPI] Returning {Count} leagues from local cache", cached.Count);
+            return cached;
+        }
+
         try
         {
             // Use smart refresh endpoint - returns ALL leagues with auto-caching
@@ -612,6 +623,7 @@ public class SportarrApiClient
                 _logger.LogInformation("[SportarrAPI] Successfully retrieved {Total} leagues (cached: {Cached})",
                     result.Data.Leagues.Count, result._Meta?.Cached ?? false);
 
+                _cache.Set(AllLeaguesCacheKey, result.Data.Leagues, TimeSpan.FromHours(24));
                 return result.Data.Leagues;
             }
 
