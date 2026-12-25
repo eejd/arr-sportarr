@@ -321,7 +321,21 @@ public class ConfigService : IConfigService
                 // Replace needs both paths on one volume and is not available
                 // everywhere. An overwriting move is still a single rename.
                 _logger.LogDebug(ex, "[CONFIG] Atomic replace unavailable; falling back to an overwriting move");
-                File.Move(tempPath, _configPath, overwrite: true);
+                try
+                {
+                    File.Move(tempPath, _configPath, overwrite: true);
+                }
+                catch (IOException moveEx)
+                {
+                    // A config.xml that is itself a Docker bind mount is a mount
+                    // point, and no rename can replace one. Write into the
+                    // existing file instead, after taking the backup that the
+                    // failed Replace did not leave behind.
+                    _logger.LogDebug(moveEx, "[CONFIG] Overwriting move unavailable; writing config.xml in place");
+                    File.Copy(_configPath, backupPath, overwrite: true);
+                    File.Copy(tempPath, _configPath, overwrite: true);
+                    File.Delete(tempPath);
+                }
             }
         }
         else
